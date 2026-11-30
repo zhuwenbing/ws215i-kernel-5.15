@@ -1,0 +1,67 @@
+--- a/drivers/ata/libata-core.c
++++ b/drivers/ata/libata-core.c
+@@ -49,6 +49,9 @@
+ #include <scsi/scsi_cmnd.h>
+ #include <scsi/scsi_host.h>
+ #include <linux/libata.h>
++
++/* WS215I_SATA_LED: 由 ws215i_pm51 提供，中断上下文只置标志 */
++extern void ws215i_disk_access(int index, int act);
+ #include <asm/byteorder.h>
+ #include <asm/unaligned.h>
+ #include <linux/cdrom.h>
+@@ -4598,6 +4601,10 @@
+ 
+ 	ata_qc_reinit(qc);
+ 
++	/* WS215I_SATA_LED: 命令下发，活动灯闪一下 */
++	if (ap->scsi_host)
++		ws215i_disk_access(ap->scsi_host->host_no, 0);
++
+ 	return qc;
+ }
+ 
+@@ -4625,6 +4632,9 @@
+ 		qc->tag = ATA_TAG_POISON;
+ 		if (ap->flags & ATA_FLAG_SAS_HOST)
+ 			ata_sas_free_tag(tag, ap);
++		/* WS215I_SATA_LED: 命令完成 */
++		if (ap->scsi_host)
++			ws215i_disk_access(ap->scsi_host->host_no, 1);
+ 	}
+ }
+ 
+--- a/drivers/scsi/sd.c
++++ b/drivers/scsi/sd.c
+@@ -49,6 +49,9 @@
+ #include <linux/blk-pm.h>
+ #include <linux/delay.h>
+ #include <linux/major.h>
++
++/* WS215I_SATA_LED: 由 ws215i_pm51 提供，中断上下文只置标志 */
++extern void ws215i_disk_access(int index, int act);
+ #include <linux/mutex.h>
+ #include <linux/string_helpers.h>
+ #include <linux/async.h>
+@@ -3474,6 +3477,10 @@
+ 		  sdp->removable ? "removable " : "");
+ 	scsi_autopm_put_device(sdp);
+ 
++	/* WS215I_SATA_LED: 磁盘上线，开启活动灯/错误灯控制 */
++	if (!strncmp(sdkp->device->host->hostt->name, "ahci", 4))
++		ws215i_disk_access(sdkp->device->host->host_no + 1, 4);
++
+ 	return 0;
+ 
+  out_free_index:
+@@ -3510,6 +3517,10 @@
+ 	del_gendisk(sdkp->disk);
+ 	sd_shutdown(dev);
+ 
++	/* WS215I_SATA_LED: 磁盘下线 */
++	if (!strncmp(sdkp->device->host->hostt->name, "ahci", 4))
++		ws215i_disk_access(sdkp->device->host->host_no + 1, 5);
++
+ 	free_opal_dev(sdkp->opal_dev);
+ 
+ 	mutex_lock(&sd_ref_mutex);

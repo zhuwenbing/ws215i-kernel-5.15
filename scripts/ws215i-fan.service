@@ -1,0 +1,14 @@
+[Unit]
+Description=WS215i fan and power LED thermal control
+After=systemd-modules-load.service
+ConditionPathExists=/proc/FAN_io
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/ws215i-fan.sh
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

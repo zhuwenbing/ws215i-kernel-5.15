@@ -68,7 +68,7 @@ initramfs-boot.gz
 # => out/ws215i-kernel-5.15.226-ws215i.tar.gz
 ```
 
-## 安装到设备（101 或其它 ws215i）
+## 安装到 ws215i 设备
 
 设备端已开启原厂系统，root 权限：
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 把 out/ 下的编译产物打成可离线分发的升级包（101 或其它 ws215i 用户）
+# 把 out/ 下的编译产物打成可离线分发的升级包（任意 ws215i 设备）
 # 用法：./scripts/make-dist-package.sh
 set -euo pipefail
 

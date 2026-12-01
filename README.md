@@ -1,6 +1,6 @@
 # ws215i 5.15 内核（Inventec Barcelona / Intel Atom CE5300）
 
-让 **ws215i / WS215i**（原厂 Debian 8 + Linux 4.3.3）运行 5.15.226 LTS，并补齐原厂 PM51(8051) 板级功能。
+让 **ws215i / WS215i**（原厂 Ubuntu 16.04 + Linux 4.3.3）运行 5.15.226 LTS，并补齐原厂 PM51(8051) 板级功能。
 
 本仓库只放"改动量很小、可复现"的部分，不放 1.8G 内核整树：
 

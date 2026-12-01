@@ -543,7 +543,7 @@ static const struct proc_ops fan_proc_ops = {
 static int board_show(struct seq_file *m, void *v)
 {
 	/* 3 = 快闪（厂商 LED_BLINK2），实机确认；刷机脚本用它表示“正在刷机” */
-	static const char * const pwr_st[4] = { "OFF", "ON", "BLINK", "FAST" };
+	static const char * const pwr_st[4] = { "OFF", "ON", "BLINK", "BLINK_FAST" };
 	static const char * const u_st[5] = { "OFF", "ON", "BLINK", "BLINK1", "OFF" };
 	u8 u = 0, pwr = 0;
 

@@ -38,7 +38,9 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 - `CONFIG_WATCHDOG_CORE` 必须是 `=y`（驱动内置，不能等模块加载）。
 - 看门狗说明：PM51 由内核每 200ms 读电源键 GPIO 持续喂狗，`RuntimeWatchdogSec=20s` 只能兜住整机/内核级卡死；用户态卡死但内核心跳正常时不会复位（与厂商 4.3.3 行为一致）。
 
-上游厂商源码参考：<https://github.com/matianfu/barcelona-4.3.3>。
+上游厂商源码参考：<https://github.com/matianfu/barcelona-4.3.3>。厂商驱动位于
+`arch/x86/platform/ce5300/iec_board.c` 与 `pm51_gpio.c`；已核对风扇/LED/看门狗命令与厂商一致。
+厂商未对 0x3e8 做 `request_region`，本仓库额外用 `pci_request_region` 声明占用对应 BAR。
 
 ## 构建
 

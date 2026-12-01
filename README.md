@@ -42,6 +42,19 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 `arch/x86/platform/ce5300/iec_board.c` 与 `pm51_gpio.c`；已核对风扇/LED/看门狗命令与厂商一致。
 厂商未对 0x3e8 做 `request_region`，本仓库额外用 `pci_request_region` 声明占用对应 BAR。
 
+## Docker / NAS 支持（build 18 起）
+
+`5.15.226-ws215i-18` 起补齐了 Docker/NAS 常用能力（大部分为模块 `=m`，不影响无 initramfs 启动的约束）：
+
+- cgroup：`MEMCG`(+`MEMCG_SWAP`)、`CGROUP_DEVICE/PIDS/NET_PRIO/NET_CLASSID/HUGETLB`、`CFS_BANDWIDTH`、`BLK_CGROUP`+`BLK_DEV_THROTTLING`、`CGROUP_BPF`
+- namespace：`USER_NS`（支持 rootless / userns-remap）、`SECCOMP_FILTER`
+- 网络：nftables（`NF_TABLES`/`INET`/`NETDEV` + `NFT_*` + `NFT_COMPAT`）、`BRIDGE_NETFILTER`、xt comment/limit/multiport/owner/iprange/physdev/bpf/mark/redirect/netmap、ipset、ip6 nat
+- 文件系统：FUSE、NTFS3、exFAT、CIFS、NFSD、SQUASHFS(+zstd)、FANOTIFY
+- VPN/高级网络：WireGuard、PPP(+MPPE/PPPoE/L2TP)、macvlan、ipvlan、802.1Q、bonding、vxlan
+- 拥塞控制：BBR、fq、fq_codel、htb、ingress、cls_u32/fw/bpf（默认仍是 cubic + pfifo_fast，可用 sysctl/tc 切换）
+
+说明：同样这些软件直接装在宿主机上时，内核侧需求与容器内基本一致；Docker 额外依赖 overlayfs、veth/bridge、nf_tables、cgroups、namespace、seccomp。
+
 ## 构建
 
 环境：Ubuntu 22.04/24.04 或 WSL2，依赖：
@@ -126,3 +139,5 @@ systemctl show -p RuntimeWatchdogUSec   # 20s 心跳
 ## 分享
 
 仓库：<https://github.com/zhuwenbing/ws215i-kernel-5.15>
+
+预编译的 `linux-image` / `linux-headers` deb 发布在 Releases 页面：<https://github.com/zhuwenbing/ws215i-kernel-5.15/releases>

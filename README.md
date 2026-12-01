@@ -1,6 +1,6 @@
 # ws215i 5.15 内核（Inventec Barcelona / Intel Atom CE5300）
 
-让 **ws215i / WS215i**（原厂 Ubuntu 16.04 + Linux 4.3.3）运行 5.15.226 LTS，并补齐原厂 PM51(8051) 板级功能。
+让 **ws215i / WS215i**（原厂 Debian 8 + Linux 4.3.3）运行 5.15.226 LTS，并补齐原厂 PM51(8051) 板级功能。
 
 本仓库只放"改动量很小、可复现"的部分，不放 1.8G 内核整树：
 
@@ -32,10 +32,13 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 
 关键约束：
 
-- **`8250.nr_uarts=0` 必须写进 cmdline**。0x3e8 被 PM51 vUART 占用，8250 串口驱动一旦接管，风扇/看门狗/电源键/活动灯全部失效。
+- **`8250.nr_uarts=0` 必须写进 cmdline**。0x3e8 是 2015 年固件分配给 PCI 设备 `00:1e.0` 的 I/O BAR，PM51 vUART 就在其中；驱动会通过 `pci_request_region` 声明占用该 BAR，但 8250 若抢先探测仍会冲突，导致风扇/看门狗/电源键/活动灯全部失效。
 - **`rw pci=nocrs` 必须写进 cmdline**。5.15 需要 `rw` 才能以读写方式挂载根分区；CE5300 的 ACPI `_CRS` 会干扰 PCI 资源分配，必须 `pci=nocrs`。
 - 通用分发包里**不要**写静态 IP / netconsole（`ip=...`、`netconsole=...` 只用于调试）。
 - `CONFIG_WATCHDOG_CORE` 必须是 `=y`（驱动内置，不能等模块加载）。
+- 看门狗说明：PM51 由内核每 200ms 读电源键 GPIO 持续喂狗，`RuntimeWatchdogSec=20s` 只能兜住整机/内核级卡死；用户态卡死但内核心跳正常时不会复位（与厂商 4.3.3 行为一致）。
+
+上游厂商源码参考：<https://github.com/matianfu/barcelona-4.3.3>。
 
 ## 构建
 

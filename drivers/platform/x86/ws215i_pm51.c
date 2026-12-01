@@ -24,6 +24,7 @@
 #include <linux/atomic.h>
 #include <linux/watchdog.h>
 #include <linux/miscdevice.h>
+#include <linux/pci.h>
 
 extern void (*pm_power_off)(void);
 
@@ -621,11 +622,46 @@ static const struct proc_ops board_proc_ops = {
 	.proc_write	= board_write,
 };
 
+/*
+ * PM51 vUART 的 0x3e8 来自 2015 年固件为 PCI 设备 00:1e.0 分配的 I/O BAR。
+ * 找到覆盖该端口的 BAR 并声明占用，避免 8250 等驱动再次探测同一端口；
+ * 找不到或已被其他驱动占用时只告警，保持原有功能可用。
+ */
+static int pm51_claim_vuart(void)
+{
+	struct pci_dev *pdev = NULL;
+	int bar;
+
+	for_each_pci_dev(pdev) {
+		for (bar = 0; bar < PCI_STD_NUM_BARS; bar++) {
+			struct resource *r = &pdev->resource[bar];
+
+			if (!(r->flags & IORESOURCE_IO))
+				continue;
+			if (r->start > VUART_BASE || r->end < VUART_LSR)
+				continue;
+			if (!pci_request_region(pdev, bar, "ws215i_pm51")) {
+				pci_dev_put(pdev);
+				return 0;
+			}
+		}
+	}
+	return -EBUSY;
+}
+
 static int __init ws215i_pm51_init(void)
 {
 	u16 rpm = 0;
 	char ver[24];
 	int i, ret;
+
+	ret = pm51_claim_vuart();
+	if (ret)
+		pr_warn("ws215i-pm51: vUART 0x%x not free/not found, continue anyway\n",
+			VUART_BASE);
+	else
+		pr_info("ws215i-pm51: vUART 0x%x-0x%x claimed\n",
+			VUART_BASE, VUART_BASE + 7);
 
 	/* 冷启动后 8051 可能还没准备好，第一个事务偶发超时，重试几次 */
 	for (i = 0; i < 3; i++) {

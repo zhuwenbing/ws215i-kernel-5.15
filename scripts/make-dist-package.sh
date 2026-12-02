@@ -23,7 +23,7 @@ cp -f "$REPO/scripts/install-boot.sh" "$REPO/scripts/rollback-to-4.3.3.sh" "$DIS
 cat > "$DIST/README.txt" <<'EOF'
 ws215i 5.15.226 内核离线升级包
 ================================
-适用：Inventec Barcelona / ws215i（Intel Atom CE5300），原厂 Debian 8 + 4.3.3 系统
+适用：Inventec Barcelona / ws215i（Intel Atom CE5300），原厂 Ubuntu 16.04 + 4.3.3 系统
 
 安装（root）：
   sudo bash install-boot.sh

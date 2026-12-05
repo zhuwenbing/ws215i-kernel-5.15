@@ -2,13 +2,13 @@
 # ws215i（Inventec Barcelona / Intel CE5300）5.15 内核安装脚本
 # 适配原厂 4.3.3 系统的 /boot 布局（bzImage / ramdisk 两个符号链接）
 # 在目标设备上以 root 运行；同目录需有：
-#   vmlinuz-5.15.226-ws215i
-#   initrd.img-5.15.226-ws215i
-#   modules-5.15.226-ws215i.tar.gz
+#   vmlinuz-5.15.227-ws215i
+#   initrd.img-5.15.227-ws215i
+#   modules-5.15.227-ws215i.tar.gz
 #   rollback-to-4.3.3.sh
 set -e
 
-KREL=5.15.226-ws215i
+KREL=5.15.227-ws215i
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${BOOTDIR:-/boot}
 

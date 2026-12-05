@@ -2,7 +2,7 @@
 # 给 5.15 内核树加 SATA 活动灯钩子（对齐厂商 4.3.3 的 iec_disk_access 调用点）。
 # 可重复执行：已打过则跳过。
 set -euo pipefail
-T="${1:-$HOME/ws215i/linux-5.15.226}"
+T="${1:-$HOME/ws215i/linux-5.15.227}"
 LIBATA="$T/drivers/ata/libata-core.c"
 SD="$T/drivers/scsi/sd.c"
 

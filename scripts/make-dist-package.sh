@@ -5,7 +5,7 @@ set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT=${OUT:-$REPO/out}
-REL=5.15.226-ws215i
+REL=5.15.227-ws215i
 PKG="ws215i-kernel-$REL"
 DIST="$OUT/$PKG"
 
@@ -21,7 +21,7 @@ cp -f "$OUT/modules-$REL.tar.gz" "$DIST/"
 cp -f "$REPO/scripts/install-boot.sh" "$REPO/scripts/rollback-to-4.3.3.sh" "$DIST/"
 
 cat > "$DIST/README.txt" <<'EOF'
-ws215i 5.15.226 内核离线升级包
+ws215i 5.15.227 内核离线升级包
 ================================
 适用：Inventec Barcelona / ws215i（Intel Atom CE5300），原厂 Ubuntu 16.04 + 4.3.3 系统
 

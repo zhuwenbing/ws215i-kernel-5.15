@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 在 linux-5.15.226 纯净源码树上打 ws215i 补丁并编译
-# 用法：SRC=/path/to/linux-5.15.226 ./scripts/rebuild-kernel.sh
+# 在 linux-5.15.227 纯净源码树上打 ws215i 补丁并编译
+# 用法：SRC=/path/to/linux-5.15.227 ./scripts/rebuild-kernel.sh
 set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-SRC=${SRC:-$HOME/ws215i/linux-5.15.226}
+SRC=${SRC:-$HOME/ws215i/linux-5.15.227}
 OUT=${OUT:-$REPO/out}
-REL=5.15.226-ws215i
+REL=5.15.227-ws215i
 
 [ -d "$SRC/drivers/platform/x86" ] || { echo "SRC 不是内核源码树：$SRC"; exit 1; }
 mkdir -p "$OUT"
@@ -19,7 +19,7 @@ fi
 
 echo "== 2. 首次构建时套用 .config =="
 if [ ! -f "$SRC/.config" ]; then
-	cp -f "$REPO/config/config-5.15.226-ws215i" "$SRC/.config"
+	cp -f "$REPO/config/config-5.15.227-ws215i" "$SRC/.config"
 	make -C "$SRC" olddefconfig
 fi
 

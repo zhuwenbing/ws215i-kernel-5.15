@@ -1,13 +1,13 @@
 # ws215i 5.15 内核（Inventec Barcelona / Intel Atom CE5300）
 
-让 **ws215i / WS215i**（原厂 Ubuntu 16.04 + Linux 4.3.3）运行 5.15.226 LTS，并补齐原厂 PM51(8051) 板级功能。
+让 **ws215i / WS215i**（原厂 Ubuntu 16.04 + Linux 4.3.3）运行 5.15.227 LTS，并补齐原厂 PM51(8051) 板级功能。
 
 本仓库只放"改动量很小、可复现"的部分，不放 1.8G 内核整树：
 
 ```
 drivers/platform/x86/ws215i_pm51.c     PM51 vUART 驱动（风扇/LED/GPIO/电源键/看门狗/SATA 活动灯）
 patches/0001-sata-led-hooks.patch      在 libata-core.c、sd.c 注入活动灯钩子
-config/config-5.15.226-ws215i          完整 .config（可直接使用）
+config/config-5.15.227-ws215i          完整 .config（可直接使用）
 config/ws215i-5.15.fragment            配置要点说明
 scripts/rebuild-kernel.sh              打补丁 + 编译 + 收集 bzImage/modules
 scripts/build-initramfs-boot.sh        生成最小 initramfs（busybox）
@@ -42,9 +42,9 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 `arch/x86/platform/ce5300/iec_board.c` 与 `pm51_gpio.c`；已核对风扇/LED/看门狗命令与厂商一致。
 厂商未对 0x3e8 做 `request_region`，本仓库额外用 `pci_request_region` 声明占用对应 BAR。
 
-## Docker / NAS 支持（build 18 起）
+## Docker / NAS 支持（5.15.227 起）
 
-`5.15.226-ws215i-18` 起补齐了 Docker/NAS 常用能力（大部分为模块 `=m`，不影响无 initramfs 启动的约束）：
+`5.15.227-ws215i` 起补齐了 Docker/NAS 常用能力（大部分为模块 `=m`，不影响无 initramfs 启动的约束）：
 
 - cgroup：`MEMCG`(+`MEMCG_SWAP`)、`CGROUP_DEVICE/PIDS/NET_PRIO/NET_CLASSID/HUGETLB`、`CFS_BANDWIDTH`、`BLK_CGROUP`+`BLK_DEV_THROTTLING`、`CGROUP_BPF`
 - namespace：`USER_NS`（支持 rootless / userns-remap）、`SECCOMP_FILTER`
@@ -65,17 +65,17 @@ sudo apt install build-essential gcc-12 bc bison flex libelf-dev libssl-dev \
 ```
 
 ```bash
-wget https://cdn.kernel.org/pub/linux/kernel/v5.x/linux-5.15.226.tar.xz
-tar xf linux-5.15.226.tar.xz
-SRC=$PWD/linux-5.15.226 ./scripts/rebuild-kernel.sh
+wget https://cdn.kernel.org/pub/linux/kernel/v5.x/linux-5.15.227.tar.xz
+tar xf linux-5.15.227.tar.xz
+SRC=$PWD/linux-5.15.227 ./scripts/rebuild-kernel.sh
 W=$PWD/initramfs-boot ./scripts/build-initramfs-boot.sh
 ```
 
 产物在 `out/`：
 
 ```
-bzImage-5.15.226-ws215i
-modules-5.15.226-ws215i.tar.gz
+bzImage-5.15.227-ws215i
+modules-5.15.227-ws215i.tar.gz
 initramfs-boot.gz
 ```
 
@@ -83,7 +83,7 @@ initramfs-boot.gz
 
 ```bash
 ./scripts/make-dist-package.sh
-# => out/ws215i-kernel-5.15.226-ws215i.tar.gz
+# => out/ws215i-kernel-5.15.227-ws215i.tar.gz
 ```
 
 ## 安装到 ws215i 设备
@@ -92,10 +92,10 @@ initramfs-boot.gz
 
 ```bash
 # PC 侧
-scp out/ws215i-kernel-5.15.226-ws215i.tar.gz root@<设备IP>:/tmp/
+scp out/ws215i-kernel-5.15.227-ws215i.tar.gz root@<设备IP>:/tmp/
 # 设备侧
-cd /tmp && tar xzf ws215i-kernel-5.15.226-ws215i.tar.gz
-cd ws215i-kernel-5.15.226-ws215i
+cd /tmp && tar xzf ws215i-kernel-5.15.227-ws215i.tar.gz
+cd ws215i-kernel-5.15.227-ws215i
 sudo bash install-boot.sh
 sudo reboot
 ```
@@ -103,8 +103,8 @@ sudo reboot
 安装脚本会：
 
 1. 首次安装备份 `/boot/cmdline` → `/boot/cmdline.4.3.3.bak`
-2. 安装 `vmlinuz-5.15.226-ws215i`、`initrd.img-5.15.226-ws215i`
-3. 解压模块到 `/lib/modules/5.15.226-ws215i` 并 `depmod`
+2. 安装 `vmlinuz-5.15.227-ws215i`、`initrd.img-5.15.227-ws215i`
+3. 解压模块到 `/lib/modules/5.15.227-ws215i` 并 `depmod`
 4. 写通用 cmdline（无静态 IP）
 5. 把 `/boot/bzImage`、`/boot/ramdisk` 指向新内核
 6. 安装回退脚本 `/boot/rollback-to-4.3.3.sh`
@@ -118,10 +118,10 @@ sudo bash /boot/rollback-to-4.3.3.sh && sudo reboot
 ## 构建刷机镜像
 
 配合 [wisnuc-installer](https://github.com/zhuwenbing/wisnuc-installer)：把本仓库产出的
-`linux-image-5.15.226-ws215i_*.deb` 放进 `assets/`，installer 的 rootfs 构建脚本会：
+`linux-image-5.15.227-ws215i_*.deb` 放进 `assets/`，installer 的 rootfs 构建脚本会：
 
 - 安装 5.15 内核 deb 并 `apt-mark hold`
-- 建立 `/boot/bzImage` → `vmlinuz-5.15.226-ws215i`、`/boot/ramdisk` → `initrd.img-5.15.226-ws215i`
+- 建立 `/boot/bzImage` → `vmlinuz-5.15.227-ws215i`、`/boot/ramdisk` → `initrd.img-5.15.227-ws215i`
 - 写入带 `rw pci=nocrs 8250.nr_uarts=0` 的 cmdline
 
 详见 installer 仓库 README。
@@ -129,7 +129,7 @@ sudo bash /boot/rollback-to-4.3.3.sh && sudo reboot
 ## 验证（设备上）
 
 ```bash
-uname -r                                # 5.15.226-ws215i
+uname -r                                # 5.15.227-ws215i
 cat /proc/FAN_io                        # 风扇 RPM
 echo 25 | sudo tee /proc/FAN_io         # 设置 PWM
 ls -l /dev/watchdog                     # 标准 watchdog 设备

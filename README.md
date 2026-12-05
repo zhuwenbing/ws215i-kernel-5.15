@@ -42,9 +42,9 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 `arch/x86/platform/ce5300/iec_board.c` 与 `pm51_gpio.c`；已核对风扇/LED/看门狗命令与厂商一致。
 厂商未对 0x3e8 做 `request_region`，本仓库额外用 `pci_request_region` 声明占用对应 BAR。
 
-## Docker / NAS 支持（5.15.227 起）
+## Docker / NAS 支持（5.15.226 build 18 起）
 
-`5.15.227-ws215i` 起补齐了 Docker/NAS 常用能力（大部分为模块 `=m`，不影响无 initramfs 启动的约束）：
+`5.15.226-ws215i-18` 起补齐了 Docker/NAS 常用能力（大部分为模块 `=m`，不影响无 initramfs 启动的约束）：
 
 - cgroup：`MEMCG`(+`MEMCG_SWAP`)、`CGROUP_DEVICE/PIDS/NET_PRIO/NET_CLASSID/HUGETLB`、`CFS_BANDWIDTH`、`BLK_CGROUP`+`BLK_DEV_THROTTLING`、`CGROUP_BPF`
 - namespace：`USER_NS`（支持 rootless / userns-remap）、`SECCOMP_FILTER`
@@ -60,7 +60,7 @@ scripts/10-watchdog.conf               systemd RuntimeWatchdogSec=20s（可选�
 环境：Ubuntu 22.04/24.04 或 WSL2，依赖：
 
 ```bash
-sudo apt install build-essential gcc-12 bc bison flex libelf-dev libssl-dev \
+sudo apt install build-essential bc bison flex libelf-dev libssl-dev \
                  dpkg-dev fakeroot rsync kmod cpio busybox-static
 ```
 

@@ -32,9 +32,8 @@ if ! grep -q '^CONFIG_WATCHDOG_CORE=y' "$SRC/.config"; then
 	make -C "$SRC" olddefconfig
 fi
 
-echo "== 5. 编译 =="
-export CC=${CC:-gcc-12} HOSTCC=${HOSTCC:-gcc-12}
-make -C "$SRC" -j"$(nproc)" bzImage modules
+echo "== 5. 编译（默认用系统 gcc，可用 CC=... HOSTCC=... 覆盖） =="
+make -C "$SRC" -j"$(nproc)" CC="${CC:-gcc}" HOSTCC="${HOSTCC:-gcc}" bzImage modules
 
 echo "== 6. 收集产物 =="
 BUILT_REL=$(make -s -C "$SRC" kernelrelease)

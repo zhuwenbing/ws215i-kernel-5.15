@@ -26,6 +26,9 @@ fi
 echo "== 3. 打 SATA 活动灯钩子（幂等） =="
 bash "$REPO/scripts/patch-sata-led.sh" "$SRC"
 
+echo "== 3b. 打 AHCI PORTS_IMPL 补丁（幂等） =="
+bash "$REPO/scripts/patch-ahci-ports.sh" "$SRC"
+
 echo "== 4. 确认 watchdog core 内置 =="
 if ! grep -q '^CONFIG_WATCHDOG_CORE=y' "$SRC/.config"; then
 	"$SRC/scripts/config" --file "$SRC/.config" --enable WATCHDOG_CORE --enable WATCHDOG_SYSFS

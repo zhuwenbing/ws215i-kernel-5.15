@@ -317,9 +317,13 @@ static int pm51_read_version(char *buf, int sz)
 
 /* ---------------- SATA 活动灯 ---------------- */
 /*
- * 与厂商 iec_board.c 的 iec_disk_access()/sata_led_routine() 对应：
- * libata / sd 在中断上下文只调用 ws215i_disk_access() 置标志，
- * 真正的 vUART 写由 50ms 工作队列完成（vUART 每次写要 ~1ms/字符）。
+ * 实机确认的灯语义（每托盘双色灯）：
+ *   白灯 = 在位/活动，tray i 对应 LED(i+1)
+ *          在位空闲常亮(1)；有 IO 时慢闪(2)或快闪(3)
+ *   红灯 = 故障，tray i 对应 LED(i+3)
+ *          正常始终熄灭；硬盘移除/异常时点亮(1)
+ * libata / sd 在中断上下文只置标志，vUART 写由 50ms 工作队列完成
+ * （vUART 每次写要 ~1ms/字符）。
  * index 语义：act >= DISK_LED_ENABLE 时传 tray_id(1..2)，否则传 host_no(0..1)。
  */
 #define SATA_LED_INTERVAL_MS	50
@@ -328,13 +332,18 @@ static int pm51_read_version(char *buf, int sz)
 #define DISK_ACT_DONE		1
 #define DISK_LED_ENABLE		4
 #define DISK_LED_DISABLE	5
-/* 有 IO 时先写一次 OFF，下一拍回到 ON，形成可见闪烁 */
-#define DISK_LED_FLASH		LED_OFF
+/* 最后一次 IO 之后维持眨眼的时间 */
+#define DISK_IO_HOLD_MS		800
+/* 单个 50ms 周期内达到该 IO 次数即视为重载，用快闪 */
+#define DISK_IO_FAST_CNT	4
+#define LED_BLINK_FAST		3
 
-static atomic_t disk_qc_new[SATA_DISK_NUM];
+static atomic_t disk_io_cnt[SATA_DISK_NUM];
+static unsigned long disk_io_last[SATA_DISK_NUM];
 static u8 disk_led_en[SATA_DISK_NUM];
-static u8 disk_qc_cur[SATA_DISK_NUM];
-static s8 disk_qc_fail[SATA_DISK_NUM] = { -1, -1 };
+static u8 disk_fault[SATA_DISK_NUM];
+static u8 disk_white_cur[SATA_DISK_NUM];
+static u8 disk_red_cur[SATA_DISK_NUM];
 static struct delayed_work sata_led_work;
 
 void ws215i_disk_access(int index, int act)
@@ -346,42 +355,62 @@ void ws215i_disk_access(int index, int act)
 
 	switch (act) {
 	case DISK_LED_ENABLE:
-		atomic_set(&disk_qc_new[index], LED_ON);
-		disk_qc_fail[index] = 0;
 		disk_led_en[index] = 1;
+		disk_fault[index] = 0;
+		disk_io_last[index] = 0;
 		return;
 	case DISK_LED_DISABLE:
-		disk_qc_fail[index] = 1;
 		disk_led_en[index] = 0;
+		disk_fault[index] = 1;
 		return;
 	}
 
 	if (!disk_led_en[index])
 		return;
-	if (act == DISK_ACT_QUEUED)
-		atomic_set(&disk_qc_new[index], DISK_LED_FLASH);
+	if (act == DISK_ACT_QUEUED) {
+		atomic_inc(&disk_io_cnt[index]);
+		disk_io_last[index] = jiffies;
+	}
 }
 EXPORT_SYMBOL_GPL(ws215i_disk_access);
 
 static void sata_led_routine(struct work_struct *w)
 {
-	u8 act, i;
+	unsigned long last;
+	int i, cnt;
+	u8 white, red;
 
 	for (i = 0; i < SATA_DISK_NUM; i++) {
-		if (disk_led_en[i]) {
-			act = atomic_read(&disk_qc_new[i]);
-			atomic_set(&disk_qc_new[i], LED_ON);
-		} else {
-			act = LED_OFF;
+		/* 红灯只表示故障，正常运行始终熄灭 */
+		red = disk_fault[i] ? LED_ON : LED_OFF;
+		if (red != disk_red_cur[i]) {
+			pm51_write_led(i + 3, red);
+			disk_red_cur[i] = red;
 		}
-		/* 只在状态变化时下发，减少 vUART 事务 */
-		if (disk_qc_cur[i] != act) {
-			pm51_write_led(i + 1, act);
-			if (disk_qc_fail[i] >= 0) {
-				pm51_write_led(i + 3, disk_qc_fail[i]);
-				disk_qc_fail[i] = -1;
+
+		if (!disk_led_en[i]) {
+			white = LED_OFF;
+		} else {
+			cnt = atomic_xchg(&disk_io_cnt[i], 0);
+			if (cnt)
+				disk_io_last[i] = jiffies;
+
+			last = disk_io_last[i];
+			if (!last || time_after(jiffies, last +
+					msecs_to_jiffies(DISK_IO_HOLD_MS))) {
+				white = LED_ON;
+				disk_io_last[i] = 0;
+			} else if (cnt >= DISK_IO_FAST_CNT) {
+				white = LED_BLINK_FAST;
+			} else {
+				white = LED_BLINK;
 			}
-			disk_qc_cur[i] = act;
+		}
+
+		/* 只在状态变化时下发，减少 vUART 事务 */
+		if (white != disk_white_cur[i]) {
+			pm51_write_led(i + 1, white);
+			disk_white_cur[i] = white;
 		}
 	}
 	schedule_delayed_work(&sata_led_work,

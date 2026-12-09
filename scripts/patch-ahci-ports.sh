@@ -32,6 +32,12 @@ patch = anchor + """
 \t */
 \tif (!hpriv->port_map) {
 \t\thpriv->port_map = 0x3;
+\t\t/*
+\t\t * 关键：ahci_reset_controller() 全局复位后会调用
+\t\t * ahci_restore_initial_config()，把 saved_port_map 写回硬件
+\t\t * PI 寄存器；只改 port_map 不改它，复位会写回 0，端口不使能。
+\t\t */
+\t\thpriv->saved_port_map = hpriv->port_map;
 \t\tdev_info(&pdev->dev, "ws215i: forcing PORTS_IMPL to 0x%x\\n",
 \t\t\t hpriv->port_map);
 \t}

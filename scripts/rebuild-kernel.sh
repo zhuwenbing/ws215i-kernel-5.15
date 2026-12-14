@@ -49,3 +49,19 @@ tar -C "$OUT/modstage/lib/modules" -czf "$OUT/modules-$BUILT_REL.tar.gz" "$BUILT
 rm -rf "$OUT/modstage"
 ls -lh "$OUT/bzImage-$BUILT_REL" "$OUT/modules-$BUILT_REL.tar.gz"
 echo "下一步：W=... $REPO/scripts/build-initramfs-boot.sh"
+
+echo "== 7. 如已用 bindeb-pkg 出 deb，给 linux-image 补 Provides: wireguard-modules =="
+# Debian 的 wireguard-tools 依赖虚包 wireguard-modules，发行版内核靠 Provides 声明；
+# 定制内核自带 wireguard.ko（CONFIG_WIREGUARD=m），补上声明可避免 apt 去装发行版内核。
+shopt -s nullglob
+for deb in "$SRC"/../linux-image-${REL}_*.deb; do
+	tmp=$(mktemp -d)
+	dpkg-deb -R "$deb" "$tmp"
+	if ! grep -q '^Provides:.*wireguard-modules' "$tmp/DEBIAN/control"; then
+		printf 'Provides: wireguard-modules (= 1.0.0)\n' >> "$tmp/DEBIAN/control"
+		dpkg-deb -b "$tmp" "$deb" >/dev/null
+		echo "  patched $(basename "$deb")"
+	fi
+	rm -rf "$tmp"
+done
+shopt -u nullglob

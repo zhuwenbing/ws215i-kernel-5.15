@@ -6,7 +6,8 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT=${OUT:-$REPO/out}
 REL=5.15.227-ws215i
-PKG="ws215i-kernel-$REL"
+# 包名/目录只保留内核版本，不再重复设备名（设备名已在 vmlinuz/modules 文件名里）
+PKG="ws215i-kernel-${REL%-ws215i}"
 DIST="$OUT/$PKG"
 
 for f in "bzImage-$REL" "modules-$REL.tar.gz" "initramfs-boot.gz"; do

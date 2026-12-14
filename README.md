@@ -83,7 +83,7 @@ initramfs-boot.gz
 
 ```bash
 ./scripts/make-dist-package.sh
-# => out/ws215i-kernel-5.15.227-ws215i.tar.gz
+# => out/ws215i-kernel-5.15.227.tar.gz
 ```
 
 ## 安装到 ws215i 设备
@@ -92,10 +92,10 @@ initramfs-boot.gz
 
 ```bash
 # PC 侧
-scp out/ws215i-kernel-5.15.227-ws215i.tar.gz root@<设备IP>:/tmp/
+scp out/ws215i-kernel-5.15.227.tar.gz root@<设备IP>:/tmp/
 # 设备侧
-cd /tmp && tar xzf ws215i-kernel-5.15.227-ws215i.tar.gz
-cd ws215i-kernel-5.15.227-ws215i
+cd /tmp && tar xzf ws215i-kernel-5.15.227.tar.gz
+cd ws215i-kernel-5.15.227
 sudo bash install-boot.sh
 sudo reboot
 ```

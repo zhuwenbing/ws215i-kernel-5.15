@@ -666,6 +666,29 @@ static void ws215i_power_off(void)
 	}
 }
 
+/*
+ * 关机/重启前（reboot_notifier 对 SYS_POWER_OFF 与 SYS_RESTART 都会触发）：
+ * - 停掉 PM51 看门狗，避免关机/卸载盘耗时超过超时值时被硬复位；
+ * - 熄灭托盘灯 1~7，与厂商初始化/重启行为一致，避免灯停在半亮/半闪状态。
+ * 电源灯（LED 0）不动，保留厂商"电源灯常闪"的语义。
+ */
+static int ws215i_reboot_notify(struct notifier_block *nb,
+				unsigned long action, void *data)
+{
+	int i;
+
+	pm51_wdt_set(0);
+	for (i = 1; i <= 7; i++)
+		pm51_write_led(i, LED_OFF);
+
+	pr_info("ws215i-pm51: shutdown/reboot, watchdog stopped, tray LEDs off\n");
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block ws215i_reboot_nb = {
+	.notifier_call = ws215i_reboot_notify,
+};
+
 static int __init ws215i_pm51_init(void)
 {
 	u16 rpm = 0;
@@ -739,6 +762,11 @@ static int __init ws215i_pm51_init(void)
 	schedule_delayed_work(&sata_led_work, 0);
 
 	pm_power_off = ws215i_power_off;
+
+	ret = register_reboot_notifier(&ws215i_reboot_nb);
+	if (ret)
+		pr_warn("ws215i-pm51: register reboot notifier failed (%d)\n", ret);
+
 	return 0;
 }
 device_initcall(ws215i_pm51_init);

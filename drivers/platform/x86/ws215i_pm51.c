@@ -6,7 +6,7 @@
  *  - 风扇：/proc/FAN_io 读 RPM，写 PWM duty
  *  - LED/GPIO：/proc/BOARD_io，兼容厂商 S_LED/A_LED/U_LED/W_LED/WF_LED/PWR_LED/ZB_RST/W_DIS/WOL_EN
  *  - 电源键：连续按下约 1 秒触发 orderly_poweroff
- *  - 关机：CE53xx 专用 outb(0x4, 0xcf9)
+ *  - 关机：CE53xx 专用 outb(0x4, 0xcf9)（Intel PR29 / 原厂 4.3.3 做法）
  */
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -21,12 +21,9 @@
 #include <linux/init.h>
 #include <linux/wait.h>
 #include <linux/fs.h>
-#include <linux/atomic.h>
 #include <linux/watchdog.h>
 #include <linux/miscdevice.h>
 #include <linux/pci.h>
-
-extern void (*pm_power_off)(void);
 
 #define VUART_BASE		0x3e8
 #define VUART_LSR		(VUART_BASE + 5)
@@ -317,13 +314,14 @@ static int pm51_read_version(char *buf, int sz)
 
 /* ---------------- SATA 活动灯 ---------------- */
 /*
- * 实机确认的灯语义（每托盘双色灯）：
+ * 复刻厂商 4.3.3（arch/x86/platform/ce5300/iec_board.c）的两态控制：
  *   白灯 = 在位/活动，tray i 对应 LED(i+1)
- *          在位空闲常亮(1)；有 IO 时慢闪(2)或快闪(3)
- *   红灯 = 故障，tray i 对应 LED(i+3)
- *          正常始终熄灭；硬盘移除/异常时点亮(1)
- * libata / sd 在中断上下文只置标志，vUART 写由 50ms 工作队列完成
- * （vUART 每次写要 ~1ms/字符）。
+ *          在位空闲常亮(1)；有 IO 时切 7 —— 固件自带“分周期快闪”：
+ *          快闪几下、停一瞬、再快闪几下，如此往复
+ *   红灯 = 在位状态，tray i 对应 LED(i+3)
+ *          在位熄灭(0)；掉线/空位点亮(1)
+ * 与原厂一致：只在状态变化时写 PM51（vUART 每次写约 1ms/字符），
+ * 不做保持/迟滞，IO 停止的下一拍立刻回到常亮。
  * index 语义：act >= DISK_LED_ENABLE 时传 tray_id(1..2)，否则传 host_no(0..1)。
  */
 #define SATA_LED_INTERVAL_MS	50
@@ -332,18 +330,13 @@ static int pm51_read_version(char *buf, int sz)
 #define DISK_ACT_DONE		1
 #define DISK_LED_ENABLE		4
 #define DISK_LED_DISABLE	5
-/* 最后一次 IO 之后维持眨眼的时间 */
-#define DISK_IO_HOLD_MS		800
-/* 单个 50ms 周期内达到该 IO 次数即视为重载，用快闪 */
-#define DISK_IO_FAST_CNT	4
-#define LED_BLINK_FAST		3
+/* 厂商固件：2 = 慢闪，3 = 持续快闪，7 = 分周期快闪（节奏最自然） */
+#define LED_BLINK_CYCLE		7
 
-static atomic_t disk_io_cnt[SATA_DISK_NUM];
-static unsigned long disk_io_last[SATA_DISK_NUM];
 static u8 disk_led_en[SATA_DISK_NUM];
-static u8 disk_fault[SATA_DISK_NUM];
-static u8 disk_white_cur[SATA_DISK_NUM];
-static u8 disk_red_cur[SATA_DISK_NUM];
+static u8 disk_qc_new[SATA_DISK_NUM];	/* 这一拍是否有 IO */
+static u8 disk_qc_cur[SATA_DISK_NUM];	/* 已写入白灯的状态 */
+static s8 disk_qc_fail[SATA_DISK_NUM] = { -1, -1 };	/* -1 = 无需写红灯 */
 static struct delayed_work sata_led_work;
 
 void ws215i_disk_access(int index, int act)
@@ -355,64 +348,50 @@ void ws215i_disk_access(int index, int act)
 
 	switch (act) {
 	case DISK_LED_ENABLE:
+		disk_qc_new[index] = LED_ON;
+		disk_qc_fail[index] = 0;
 		disk_led_en[index] = 1;
-		disk_fault[index] = 0;
-		disk_io_last[index] = 0;
 		return;
 	case DISK_LED_DISABLE:
+		disk_qc_fail[index] = 1;
 		disk_led_en[index] = 0;
-		disk_fault[index] = 1;
 		return;
 	}
 
+	/* 未启用的盘位不响应 IO */
 	if (!disk_led_en[index])
 		return;
-	if (act == DISK_ACT_QUEUED) {
-		atomic_inc(&disk_io_cnt[index]);
-		disk_io_last[index] = jiffies;
-	}
+	/* 命令下发：标记本拍有 IO，活动灯切到分周期快闪；完成事件无需处理 */
+	if (act == DISK_ACT_QUEUED)
+		disk_qc_new[index] = LED_BLINK_CYCLE;
 }
 EXPORT_SYMBOL_GPL(ws215i_disk_access);
 
 static void sata_led_routine(struct work_struct *w)
 {
-	unsigned long last;
-	int i, cnt;
-	u8 white, red;
+	int i;
 
 	for (i = 0; i < SATA_DISK_NUM; i++) {
-		/* 红灯只表示故障，正常运行始终熄灭 */
-		red = disk_fault[i] ? LED_ON : LED_OFF;
-		if (red != disk_red_cur[i]) {
-			pm51_write_led(i + 3, red);
-			disk_red_cur[i] = red;
-		}
+		u8 act;
 
-		if (!disk_led_en[i]) {
-			white = LED_OFF;
+		if (disk_led_en[i]) {
+			act = disk_qc_new[i];
+			disk_qc_new[i] = LED_ON;
 		} else {
-			cnt = atomic_xchg(&disk_io_cnt[i], 0);
-			if (cnt)
-				disk_io_last[i] = jiffies;
-
-			last = disk_io_last[i];
-			if (!last || time_after(jiffies, last +
-					msecs_to_jiffies(DISK_IO_HOLD_MS))) {
-				white = LED_ON;
-				disk_io_last[i] = 0;
-			} else if (cnt >= DISK_IO_FAST_CNT) {
-				white = LED_BLINK_FAST;
-			} else {
-				white = LED_BLINK;
-			}
+			act = LED_OFF;
 		}
 
-		/* 只在状态变化时下发，减少 vUART 事务 */
-		if (white != disk_white_cur[i]) {
-			pm51_write_led(i + 1, white);
-			disk_white_cur[i] = white;
+		/* 与厂商一致：只在状态变化时写，红灯随白灯一起更新 */
+		if (disk_qc_cur[i] == act)
+			continue;
+		pm51_write_led(i + 1, act);
+		if (disk_qc_fail[i] >= 0) {
+			pm51_write_led(i + 3, disk_qc_fail[i]);
+			disk_qc_fail[i] = -1;
 		}
+		disk_qc_cur[i] = act;
 	}
+
 	schedule_delayed_work(&sata_led_work,
 			      msecs_to_jiffies(SATA_LED_INTERVAL_MS));
 }
@@ -485,15 +464,6 @@ static struct watchdog_device ws215i_wdd = {
 	.max_timeout	= WDT_MAX_SEC,
 	.timeout	= 10,
 };
-
-static void ws215i_power_off(void)
-{
-	local_irq_disable();
-	while (1) {
-		outb(0x4, 0xcf9);
-		udelay(50);
-	}
-}
 
 static void pm51_hb(struct work_struct *w)
 {
@@ -679,6 +649,23 @@ static int pm51_claim_vuart(void)
 	return -EBUSY;
 }
 
+/* ---------------- CE53xx 关机 ---------------- */
+/*
+ * CF9 位 2 会真正切断整机电源，与原厂 4.3.3 native_machine_power_off 一致。
+ * 5.15 没有 sys_off 框架，由 device_initcall 覆盖 ACPI 在 subsys_initcall
+ * 阶段设置的 pm_power_off。
+ */
+extern void (*pm_power_off)(void);
+
+static void ws215i_power_off(void)
+{
+	local_irq_disable();
+	while (1) {
+		outb(0x4, 0xcf9);
+		udelay(50);
+	}
+}
+
 static int __init ws215i_pm51_init(void)
 {
 	u16 rpm = 0;
@@ -736,8 +723,6 @@ static int __init ws215i_pm51_init(void)
 	else
 		board_event_send("NOBTN ON\n");
 
-	pm_power_off = ws215i_power_off;
-
 	ws215i_wdd.timeout = clamp_t(unsigned int, wdt_timeout, 1, WDT_MAX_SEC);
 	watchdog_set_nowayout(&ws215i_wdd, nowayout);
 	ret = watchdog_register_device(&ws215i_wdd);
@@ -752,6 +737,8 @@ static int __init ws215i_pm51_init(void)
 
 	INIT_DELAYED_WORK(&sata_led_work, sata_led_routine);
 	schedule_delayed_work(&sata_led_work, 0);
+
+	pm_power_off = ws215i_power_off;
 	return 0;
 }
 device_initcall(ws215i_pm51_init);

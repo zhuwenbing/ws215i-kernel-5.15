@@ -1,0 +1,36 @@
+#!/bin/sh
+# ws215i：u-boot 读取的是 /boot/bzImage 与 /boot/ramdisk，必须跟随当前安装的内核版本。
+# 由 linux-image 的 postinst 通过 /etc/kernel/postinst.d 调用，$1 = 包版本（如 6.12.122-ws215i-3）
+# 保持软链形式（省 ~12MB），同时避免“装了新内核但 u-boot 仍读旧内核”的事故。
+set -e
+
+B=${BOOTDIR:-/boot}
+ver="$1"
+[ -n "$ver" ] || exit 0
+
+# 由包版本推出 kernelrelease：6.12.122-ws215i-3 -> 6.12.122-ws215i
+KREL=""
+for f in "$B"/vmlinuz-*; do
+	[ -f "$f" ] || continue
+	rel=${f##*/vmlinuz-}
+	case "$ver" in
+	"$rel"*) KREL=$rel; break ;;
+	esac
+done
+[ -n "$KREL" ] || KREL=${ver%-*}
+
+[ -f "$B/vmlinuz-$KREL" ] || exit 0
+
+# 切换软链到刚装好的内核
+ln -sfn "vmlinuz-$KREL" "$B/bzImage"
+ln -sfn "initrd.img-$KREL" "$B/ramdisk"
+
+# cmdline 缺失时补默认值（8250.nr_uarts=0 缺失会导致 PM51 全功能失效）
+if [ ! -f "$B/cmdline" ]; then
+	cat >"$B/cmdline" <<'EOF'
+console=tty0 console=ttyS0,115200 root=/dev/mmcblk0p1 rootwait rw pci=nocrs panic=10 8250.nr_uarts=0
+EOF
+fi
+
+sync
+echo "ws215i: /boot/bzImage -> vmlinuz-$KREL, /boot/ramdisk -> initrd.img-$KREL"

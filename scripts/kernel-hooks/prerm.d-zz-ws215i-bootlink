@@ -1,0 +1,49 @@
+#!/bin/sh
+# ws215i：某个内核版本被卸载时，避免 /boot/bzImage、/boot/ramdisk 变成断链
+# （断链会让 u-boot 读不到内核，机器直接起不来）
+# 由 linux-image 的 prerm 通过 /etc/kernel/prerm.d 调用，$1 = 包版本
+set -e
+
+B=${BOOTDIR:-/boot}
+ver="$1"
+[ -n "$ver" ] || exit 0
+
+# 由包版本推出 kernelrelease
+KREL=""
+for f in "$B"/vmlinuz-*; do
+	[ -f "$f" ] || continue
+	rel=${f##*/vmlinuz-}
+	case "$ver" in
+	"$rel"*) KREL=$rel; break ;;
+	esac
+done
+[ -n "$KREL" ] || KREL=${ver%-*}
+
+cur=$(readlink "$B/bzImage" 2>/dev/null || true)
+cur_r=$(readlink "$B/ramdisk" 2>/dev/null || true)
+
+# 软链没指向被删版本就不用管
+if [ "$cur" != "vmlinuz-$KREL" ] && [ "$cur_r" != "initrd.img-$KREL" ]; then
+	exit 0
+fi
+
+# 找出剩余的最新版本（排除即将被删的）
+newest=""
+for f in "$B"/vmlinuz-*; do
+	[ -f "$f" ] || continue
+	rel=${f##*/vmlinuz-}
+	[ "$rel" = "$KREL" ] && continue
+	if [ -z "$newest" ] || [ "$(printf '%s\n%s\n' "$newest" "$rel" | sort -V | tail -1)" = "$rel" ]; then
+		newest=$rel
+	fi
+done
+
+if [ -n "$newest" ]; then
+	ln -sfn "vmlinuz-$newest" "$B/bzImage"
+	ln -sfn "initrd.img-$newest" "$B/ramdisk"
+	sync
+	echo "ws215i: 移除 $KREL，/boot/bzImage 与 /boot/ramdisk 改指 $newest"
+else
+	echo "ws215i: 警告：正在移除最后一份内核 $KREL，/boot/bzImage 将变成断链" >&2
+fi
+exit 0

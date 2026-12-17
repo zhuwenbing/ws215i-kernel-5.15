@@ -50,18 +50,23 @@ rm -rf "$OUT/modstage"
 ls -lh "$OUT/bzImage-$BUILT_REL" "$OUT/modules-$BUILT_REL.tar.gz"
 echo "下一步：W=... $REPO/scripts/build-initramfs-boot.sh"
 
-echo "== 7. 如已用 bindeb-pkg 出 deb，给 linux-image 补 Provides: wireguard-modules =="
+echo "== 7. 如已用 bindeb-pkg 出 deb，补 Provides 与 /boot 软链 hooks =="
 # Debian 的 wireguard-tools 依赖虚包 wireguard-modules，发行版内核靠 Provides 声明；
 # 定制内核自带 wireguard.ko（CONFIG_WIREGUARD=m），补上声明可避免 apt 去装发行版内核。
-shopt -s nullglob
-for deb in "$SRC"/../linux-image-${REL}_*.deb; do
+# 另外注入 /etc/kernel/{postinst,prerm}.d 钩子，让 u-boot 读取的 /boot/bzImage、
+# /boot/ramdisk 软链跟随内核版本。
+# 只处理本次刚构建出的 deb（按 mtime 取最新），避免动到已发布的历史包。
+NEWDEB=$(ls -t "$SRC"/../linux-image-${REL}_*.deb 2>/dev/null | head -1 || true)
+if [ -n "$NEWDEB" ]; then
 	tmp=$(mktemp -d)
-	dpkg-deb -R "$deb" "$tmp"
-	if ! grep -q '^Provides:.*wireguard-modules' "$tmp/DEBIAN/control"; then
+	dpkg-deb -R "$NEWDEB" "$tmp"
+	grep -q '^Provides:.*wireguard-modules' "$tmp/DEBIAN/control" || \
 		printf 'Provides: wireguard-modules (= 1.0.0)\n' >> "$tmp/DEBIAN/control"
-		dpkg-deb -b "$tmp" "$deb" >/dev/null
-		echo "  patched $(basename "$deb")"
-	fi
+	install -D -m 0755 "$REPO/scripts/kernel-hooks/postinst.d-zz-ws215i-bootlink" \
+		"$tmp/etc/kernel/postinst.d/zz-ws215i-bootlink"
+	install -D -m 0755 "$REPO/scripts/kernel-hooks/prerm.d-zz-ws215i-bootlink" \
+		"$tmp/etc/kernel/prerm.d/zz-ws215i-bootlink"
+	dpkg-deb -b "$tmp" "$NEWDEB" >/dev/null
+	echo "  patched $(basename "$NEWDEB")（Provides + bootlink hooks）"
 	rm -rf "$tmp"
-done
-shopt -u nullglob
+fi
